@@ -53,7 +53,7 @@ Le timbre des palmas a été calé sur de vraies palmas flamencas (répartition 
 
 ## Mise en ligne
 
-Le site est servi par Cloudflare Workers, en fichiers statiques seulement (`wrangler.jsonc`).
+Le site est servi sur https://flamenco.piouffle.com par Cloudflare Workers, en fichiers statiques seulement (`wrangler.jsonc`).
 Une fois le dépôt relié dans Cloudflare (build `npm run build`, déploiement `npx wrangler deploy`),
 chaque push sur `main` met le site à jour et chaque branche reçoit une adresse d'essai.
 

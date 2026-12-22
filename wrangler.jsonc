@@ -4,6 +4,10 @@
   "name": "compas-flamenco",
   "compatibility_date": "2026-12-22",
   "assets": { "directory": "./dist" },
-  // Une adresse d'essai par branche. Le domaine personnalisé s'ajoutera ici, dans "routes".
+  // Cloudflare crée l'entrée DNS et le certificat au déploiement.
+  "routes": [{ "pattern": "flamenco.piouffle.com", "custom_domain": true }],
+  // Une adresse d'essai en workers.dev par branche, à part du domaine public.
+  "workers_dev": true,
+  "preview_urls": true,
   "previews": {}
 }

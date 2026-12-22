@@ -1,11 +1,20 @@
-import spriteData from './sprite.json'
+import sprite from './sprite.json'
 import { VOICES, type Hit, type SoundName, type Voice } from './sequencer'
 
-const sprite = spriteData as unknown as Record<SoundName, [number, number][]>
+export type Bank = keyof typeof sprite
+export type Banks = Record<Bank, AudioBuffer>
+
+const SOUNDS = Object.fromEntries(
+  Object.entries(sprite).flatMap(([bank, sounds]) =>
+    Object.entries(sounds).map(([name, takes]) => [name, { bank, takes }]),
+  ),
+) as unknown as Record<SoundName, { bank: Bank; takes: [number, number][] }>
 
 export type Mix = Record<Voice, number>
 
-const TRIM: Mix = { palmas: 0.9, contras: 0.62, cajon: 1.15, nudillos: 0.5 }
+const TRIM: Mix = { palmas: 1.5, contras: 1.25, cajon: 0.88, nudillos: 0.45 }
+/** Les palmas ont déjà la pièce de leur enregistrement : elles en demandent moins. */
+const WET: Mix = { palmas: 0.4, contras: 0.45, cajon: 0.9, nudillos: 0.9 }
 
 /** Petite salle au plancher de bois : premières réflexions, puis une queue qui s'assombrit. */
 function roomImpulse(ctx: BaseAudioContext): AudioBuffer {
@@ -53,7 +62,7 @@ export class Instrument {
 
   constructor(
     private ctx: BaseAudioContext,
-    private samples: AudioBuffer,
+    private banks: Banks,
   ) {
     this.output = ctx.createGain()
     const limiter = ctx.createDynamicsCompressor()
@@ -78,7 +87,9 @@ export class Instrument {
     for (const voice of VOICES) {
       const bus = ctx.createGain()
       bus.connect(this.output)
-      bus.connect(this.send)
+      const wet = ctx.createGain()
+      wet.gain.value = WET[voice]
+      bus.connect(wet).connect(this.send)
       this.buses[voice] = bus
     }
   }
@@ -91,7 +102,7 @@ export class Instrument {
 
   play(hit: Hit): AudioScheduledSourceNode {
     const { ctx } = this
-    const takes = sprite[hit.sound]
+    const { bank, takes } = SOUNDS[hit.sound]
     // Jamais deux fois de suite la même prise.
     const previous = this.last.get(hit.sound) ?? -1
     let index = Math.floor(Math.random() * (takes.length - (previous >= 0 ? 1 : 0)))
@@ -100,7 +111,7 @@ export class Instrument {
     const [offset, duration] = takes[index]
 
     const source = ctx.createBufferSource()
-    source.buffer = this.samples
+    source.buffer = this.banks[bank]
     source.playbackRate.value = hit.rate
 
     // Une frappe douce est aussi plus sombre, pas seulement moins forte.

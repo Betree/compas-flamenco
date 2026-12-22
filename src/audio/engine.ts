@@ -1,8 +1,7 @@
-import { Instrument, type Mix } from './instrument'
+import { Instrument, type Banks, type Mix } from './instrument'
 import { Sequencer, type Params, type Step } from './sequencer'
 import TimerWorker from './timer.worker?worker&inline'
 
-const SAMPLES_URL = `${import.meta.env.BASE_URL}audio/samples.wav`
 /** Avance de programmation. Courte, pour que les réglages s'entendent tout de suite. */
 const AHEAD = 0.14
 const AHEAD_HIDDEN = 1.4
@@ -17,8 +16,8 @@ export class Engine {
   onTempo: (bpm: number) => void = () => {}
 
   private ctx?: AudioContext
-  private samples?: AudioBuffer
-  private raw?: Promise<ArrayBuffer>
+  private banks?: Banks
+  private raw?: Promise<ArrayBuffer[]>
   private instrument?: Instrument
   private sequencer?: Sequencer
   private timer?: Worker
@@ -38,11 +37,8 @@ export class Engine {
   }
 
   /** À appeler tôt : le premier appui sur Jouer n'attend alors plus le réseau. */
-  preload(): Promise<ArrayBuffer> {
-    this.raw ??= fetch(SAMPLES_URL).then((r) => {
-      if (!r.ok) throw new Error(`samples: ${r.status}`)
-      return r.arrayBuffer()
-    })
+  preload(): Promise<ArrayBuffer[]> {
+    this.raw ??= Promise.all([download('palmas'), download('percu')])
     this.raw.catch(() => (this.raw = undefined))
     return this.raw
   }
@@ -66,7 +62,11 @@ export class Engine {
     const resumed = ctx.resume()
     this.setState('loading')
     try {
-      this.samples ??= await ctx.decodeAudioData((await this.preload()).slice(0))
+      if (!this.banks) {
+        const files = await this.preload()
+        const [palmas, percu] = await Promise.all(files.map((file) => ctx.decodeAudioData(file.slice(0))))
+        this.banks = { palmas, percu }
+      }
       await resumed
     } catch (error) {
       console.error(error)
@@ -75,7 +75,7 @@ export class Engine {
     }
     if (run !== this.run) return
 
-    this.instrument ??= new Instrument(ctx, this.samples)
+    this.instrument ??= new Instrument(ctx, this.banks)
     this.instrument.output.gain.cancelScheduledValues(ctx.currentTime)
     this.instrument.output.gain.setValueAtTime(1, ctx.currentTime)
     this.instrument.setMix(this.mix, this.room)
@@ -159,6 +159,12 @@ export class Engine {
     this.state = state
     this.onState(state)
   }
+}
+
+async function download(bank: string): Promise<ArrayBuffer> {
+  const response = await fetch(`${import.meta.env.BASE_URL}audio/${bank}.wav`)
+  if (!response.ok) throw new Error(`${bank}: ${response.status}`)
+  return response.arrayBuffer()
 }
 
 function createContext(): AudioContext {

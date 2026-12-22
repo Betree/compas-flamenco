@@ -50,6 +50,14 @@ describe('Sequencer', () => {
     for (let n = 1; n < 8; n++) expect(bar(n)).toEqual(bar(0))
   })
 
+  it('fait claquer les accents par deux palmeros aux mains différentes', () => {
+    const [first] = take(new Sequencer(params({ hands: 'sorda' }), 0, seeded(9)), 1)
+    const claps = first.hits.filter((h) => h.voice === 'palmas')
+    expect(claps.map((h) => h.sound)).toEqual(['sorda_a', 'sorda_b'])
+    expect(claps[0].pan * claps[1].pan).toBeLessThan(0)
+    expect(claps[1].velocity).toBeLessThan(claps[0].velocity)
+  })
+
   it('tait le dernier compás sur 4 sans arrêter le temps', () => {
     const steps = take(new Sequencer(params({ mute: 1 }), 0, seeded(5)), 24 * 8)
     const loud = Array.from({ length: 8 }, (_, n) => steps.slice(n * 24, n * 24 + 24).some((s) => s.hits.length))

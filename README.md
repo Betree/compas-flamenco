@@ -1,0 +1,51 @@
+# Compás flamenco
+
+Métronome flamenco pour le web, Android et iOS. Une seule base de code : React et
+Web Audio, sans serveur. Pas encore d'emballage mobile.
+
+```sh
+npm install
+npm run dev      # http://localhost:5173, aussi accessible depuis un téléphone du même réseau
+npm test         # motifs et séquenceur
+npm run build    # site statique dans dist/, chemins relatifs
+```
+
+## Où trouver quoi
+
+| Fichier | Rôle |
+| --- | --- |
+| `src/music/palos.ts` | Les 16 palos : accents, motifs, tempos, couleurs. **C'est ici qu'on corrige un compás.** |
+| `src/audio/sequencer.ts` | Décide qui frappe, quand et avec quelle force. Pur, testé sans navigateur. |
+| `src/audio/instrument.ts` | Transforme une frappe en son (prises, timbre, salle, limiteur). |
+| `src/audio/engine.ts` | Programme le son en avance et donne à l'image l'instant entendu. |
+| `src/ui/Clock.tsx` | L'horloge du compás, dessinée sur un canvas. |
+| `tools/build_samples.py` | Fabrique `public/audio/samples.wav`. |
+
+## Notation des motifs
+
+Un groupe par temps, un caractère par subdivision :
+`X` accent, `x` normal, `o` doux, `D` redoble, `?` frappe improvisée, `.` silence.
+Cajón : `B`/`b` grave, `S`/`s` claqué, `t` effleuré.
+
+```
+palmas: 'X. o. o. X. o. o. X. o. X. o. X. ..'   // bulerías depuis 12
+```
+
+Les tests vérifient que chaque motif tombe juste et que les accents de référence sont en place.
+
+## Humanisation
+
+Chaque musicien a son placement habituel et flotte lentement autour. L'écart se calcule
+toujours depuis la grille, donc le tempo ne dérive pas. Une frappe douce est plus sombre,
+deux frappes de suite n'utilisent jamais la même prise, et un second palmero double les accents.
+
+## Sons
+
+Enregistrements de la [Versilian Community Sample Library](https://github.com/sgossner/VCSL),
+domaine public (CC0). Les palmas sordas et les nudillos en sont dérivés par traitement.
+Des palmas enregistrées par de vrais palmeros seraient la meilleure amélioration possible.
+
+## Passage au mobile
+
+Le build est prévu pour Capacitor (`base: './'`, zones sûres, écran maintenu allumé).
+À traiter à ce moment-là : lecture écran verrouillé et interruptions audio.

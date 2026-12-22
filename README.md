@@ -67,6 +67,9 @@ npm run build && npx wrangler dev   # le site tel que Cloudflare le servira
 dans les [releases](https://github.com/betree/compas-flamenco/releases) (`.github/workflows/android.yml`).
 Sur une pull request, l'APK est seulement joint à l'exécution.
 
+La variable de dépôt `GH_RUNNER` choisit la machine : `ubicloud-standard-2` pour passer sur
+Ubicloud, absente pour les runners de GitHub.
+
 Pour compiler chez soi, avec Node 24, Java 21 et le SDK Android :
 
 ```sh

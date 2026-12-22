@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Fabrique le sprite audio de l'app à partir des enregistrements CC0 de la
-Versilian Community Sample Library (https://github.com/sgossner/VCSL).
+"""Fabrique les sons de l'app à partir de deux banques CC0 (domaine public) :
+
+- cajón et nudillos : https://github.com/sgossner/VCSL
+- palmas : https://github.com/sfzinstruments/body_percussion
 
     pip install numpy scipy soundfile
-    git clone --depth 1 https://github.com/sgossner/VCSL
-    python3 tools/build_samples.py chemin/vers/VCSL
+    python3 tools/build_samples.py chemin/vers/VCSL chemin/vers/body_percussion
 
-Sorties : public/audio/samples.wav et src/audio/sprite.json
+Sorties : public/audio/palmas.wav (stéréo), public/audio/percu.wav (mono) et
+src/audio/sprite.json
 
-Il n'y a que quelques prises de palmas dans la banque. On en dérive d'autres
-« mains » (taille, creux, égalisation, extinction légèrement différents) pour que
-deux frappes consécutives ne soient jamais identiques.
+Les palmas gardent leurs deux micros et la pièce où elles ont été jouées : c'est
+ce qui les fait sonner vraies. On n'y touche presque pas. Il y a deux palmeros,
+chacun avec ses propres prises, pour qu'on entende deux personnes.
 """
 import json
 import sys
@@ -33,23 +35,38 @@ def load(path):
     return resample_poly(x, SR, sr) if sr != SR else x
 
 
+def load_stereo(path):
+    x, sr = sf.read(path, always_2d=True)
+    return resample_poly(x, SR, sr, axis=0) if sr != SR else x
+
+
+def shaped(gain, x):
+    return gain[:, None] * x if x.ndim > 1 else gain * x
+
+
 def trim(x, seconds, threshold=0.08):
     """Cale l'attaque à PRE échantillons du début et fond la fin."""
-    onset = int(np.argmax(np.abs(x) > np.abs(x).max() * threshold))
-    x = np.concatenate([np.zeros(PRE), x])[onset:]
+    loud = np.abs(x).max(axis=1) if x.ndim > 1 else np.abs(x)
+    onset = int(np.argmax(loud > loud.max() * threshold))
     n = int(seconds * SR)
-    x = np.pad(x, (0, max(0, n - len(x))))[:n].copy()
-    fade_in = PRE // 2
-    x[:fade_in] *= np.linspace(0, 1, fade_in)
+    out = np.zeros((n, *x.shape[1:]))
+    start = max(0, onset - PRE)
+    take = x[start : start + n - (PRE - (onset - start))]
+    out[PRE - (onset - start) :][: len(take)] = take
+    gain = np.ones(n)
+    gain[: PRE // 2] = np.linspace(0, 1, PRE // 2)
     tail = n // 3
-    x[-tail:] *= np.cos(np.linspace(0, np.pi / 2, tail)) ** 2
-    return x
+    gain[-tail:] = np.cos(np.linspace(0, np.pi / 2, tail)) ** 2
+    return shaped(gain, out)
 
 
 def pitch(x, ratio):
     """Change la taille de la main ou de la caisse (hauteur et durée ensemble)."""
     pos = np.arange(0, len(x) - 1, ratio)
-    return np.interp(pos, np.arange(len(x)), x)
+    grid = np.arange(len(x))
+    if x.ndim > 1:
+        return np.stack([np.interp(pos, grid, ch) for ch in x.T], axis=1)
+    return np.interp(pos, grid, x)
 
 
 def peak(x, freq, gain_db, q):
@@ -58,16 +75,16 @@ def peak(x, freq, gain_db, q):
     alpha = np.sin(w) / (2 * q)
     b = [1 + alpha * a, -2 * np.cos(w), 1 - alpha * a]
     c = [1 + alpha / a, -2 * np.cos(w), 1 - alpha / a]
-    return lfilter(np.array(b) / c[0], np.array(c) / c[0], x)
+    return lfilter(np.array(b) / c[0], np.array(c) / c[0], x, axis=0)
 
 
 def band(x, kind, freq, order=2):
-    return sosfilt(butter(order, freq, kind, fs=SR, output="sos"), x)
+    return sosfilt(butter(order, freq, kind, fs=SR, output="sos"), x, axis=0)
 
 
 def decay(x, tau):
     t = np.maximum(0, np.arange(len(x)) - PRE) / SR
-    return x * np.exp(-t / tau)
+    return shaped(np.exp(-t / tau), x)
 
 
 def level(x, target=0.16):
@@ -79,37 +96,64 @@ def level(x, target=0.16):
     return x * min(1, 0.95 / top)
 
 
-def main():
-    lib = Path(sys.argv[1]) / "Idiophones" / "Struck Idiophones"
-    claps = {i: trim(load(lib / "Claps" / f"SoloClap_vl{i}.wav"), 0.26) for i in (1, 2, 3, 4)}
-    cajon = {p.stem[6:]: load(p) for p in sorted((lib / "Cajon").glob("*.wav"))}
+def body(lib, name, count):
+    folder = lib / "Samples" / "body"
+    return [trim(load_stereo(folder / f"{name}_rr{i}.wav"), 0.45) for i in range(1, count + 1)]
+
+
+def build_palmas(lib):
+    """Quatre jeux de prises : claras et sordas, pour deux palmeros (a et b)."""
+    hands = body(lib, "handclap_vl2", 6)
+    fingers = body(lib, "fingerclap_vl2", 6)
+    hollow = body(lib, "handclap_vl1", 4)
+    unit = lambda x: x / np.sqrt(np.mean(x[: int(0.03 * SR)] ** 2))
     out = {}
 
-    # Palmas claras : doigts contre la paume, son sec et brillant.
-    for layer, takes, air in (("clara", (4, 3), 5.0), ("clara_soft", (2, 3), 1.5)):
-        out[layer] = []
-        for n in range(8 if layer == "clara" else 6):
-            a, b = claps[takes[n % 2]], claps[takes[(n + 1) % 2]]
-            x = pitch(a, rng.uniform(0.9, 1.1))
-            y = pitch(b, rng.uniform(0.92, 1.14))
-            m = min(len(x), len(y))
-            x = x[:m] / np.abs(x).max() + rng.uniform(0.1, 0.35) * y[:m] / np.abs(y).max()
-            x = peak(x, rng.uniform(1100, 1700), rng.uniform(-3, 4), 1.4)
-            x = peak(x, rng.uniform(2300, 3400), rng.uniform(-2, 4), 1.6)
-            x = peak(x, rng.uniform(5200, 7500), air + rng.uniform(-1.5, 2), 0.8)
-            x = decay(band(x, "highpass", 320), rng.uniform(0.12, 0.3))
-            out[layer].append(level(trim(x, 0.2)))
+    def dry(x, presence, tau):
+        """Palma seca : du corps vers 1,5 kHz, moins de souffle, pièce resserrée."""
+        x = peak(peak(band(x, "highpass", 180), presence, 3.5, 0.9), 6500, -5, 0.6)
+        return level(trim(decay(x, tau), 0.32), 0.07)
 
-    # Palmas sordas : mains creuses, la cavité résonne dans le bas médium.
-    out["sorda"] = []
-    for n in range(8):
-        x = pitch(claps[(1, 2, 4)[n % 3]], rng.uniform(0.6, 0.76))
-        cavity = rng.uniform(430, 640)
-        x = band(x, "lowpass", rng.uniform(1500, 2100))
-        x = peak(x, cavity, rng.uniform(13, 17), 1.5)
-        x = peak(x, cavity * rng.uniform(2.1, 2.5), rng.uniform(1, 4), 2)
-        x = decay(band(x, "highpass", 180), rng.uniform(0.05, 0.075))
-        out["sorda"].append(level(trim(x, 0.2)))
+    # Claras, premier palmero : la main pleine.
+    out["clara_a"] = [dry(x, 1300, 0.14) for x in hands]
+
+    # Claras, second palmero : les doigts sur la paume, plus claquant, avec un peu de corps.
+    out["clara_b"] = []
+    for n, x in enumerate(fingers):
+        under = pitch(hands[(n + 2) % 6], 1.07)
+        m = min(len(x), len(under))
+        out["clara_b"].append(dry(unit(x)[:m] + 0.7 * unit(under)[:m], 1750, 0.12))
+
+    # Sordas : mains creuses frappées doucement, aigus feutrés.
+    def muffled(x, ratio, air):
+        y = pitch(x, ratio)
+        return level(trim(decay(peak(band(y, "highpass", 130), 6000, air, 0.5), 0.13), 0.32), 0.07)
+
+    out["sorda_a"] = [muffled(hollow[n % 4], r, -7) for n, r in enumerate((1, 1, 1, 1, 0.95, 1.05))]
+    out["sorda_b"] = [muffled(hollow[n % 4], r, -9) for n, r in enumerate((0.88, 0.9, 0.86, 0.89, 0.93, 0.84))]
+    return out
+
+
+def write(name, sounds):
+    """Met les prises bout à bout et renvoie leur position [début, durée] en secondes."""
+    chunks, sprite, pos = [], {}, 0
+    for key, takes in sounds.items():
+        sprite[key] = []
+        for x in takes:
+            sprite[key].append([round(pos / SR, 5), round(len(x) / SR, 5)])
+            chunks += [x, np.zeros((GAP, *x.shape[1:]))]
+            pos += len(x) + GAP
+    path = ROOT / "public/audio" / f"{name}.wav"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(path, np.concatenate(chunks), SR, subtype="PCM_16")
+    print(name, {k: len(v) for k, v in sounds.items()}, f"{path.stat().st_size / 1e6:.2f} Mo")
+    return sprite
+
+
+def main():
+    lib = Path(sys.argv[1]) / "Idiophones" / "Struck Idiophones"
+    cajon = {p.stem[6:]: load(p) for p in sorted((lib / "Cajon").glob("*.wav"))}
+    out = {}
 
     # Cajón : prises d'origine, seulement recadrées. hit1 = bord, hit3/hit2 = centre.
     def takes(*names, seconds):
@@ -146,20 +190,11 @@ def main():
         x = peak(x, rng.uniform(2300, 2900), 6, 1)
         out["nudillo"].append(level(trim(decay(trim(x, 0.18), 0.045), 0.14)))
 
-    chunks, sprite, pos = [], {}, 0
-    for name, sounds in out.items():
-        sprite[name] = []
-        for x in sounds:
-            sprite[name].append([round(pos / SR, 5), round(len(x) / SR, 5)])
-            chunks += [x, np.zeros(GAP)]
-            pos += len(x) + GAP
-    audio = np.concatenate(chunks)
-    (ROOT / "public/audio").mkdir(parents=True, exist_ok=True)
+    sprites = {"palmas": write("palmas", build_palmas(Path(sys.argv[2]))), "percu": write("percu", out)}
+    lines = [",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in s.items()) for s in sprites.values()]
     (ROOT / "src/audio").mkdir(parents=True, exist_ok=True)
-    sf.write(ROOT / "public/audio/samples.wav", audio, SR, subtype="PCM_16")
-    lines = ",\n".join(f'  "{k}": {json.dumps(v)}' for k, v in sprite.items())
-    (ROOT / "src/audio/sprite.json").write_text("{\n" + lines + "\n}\n")
-    print({k: len(v) for k, v in out.items()}, f"{pos / SR:.1f}s, {pos * 2 / 1e6:.2f} Mo")
+    (ROOT / "src/audio/sprite.json").write_text(
+        "{\n" + ",\n".join(f'  "{k}": {{\n{v}\n  }}' for k, v in zip(sprites, lines)) + "\n}\n")
 
 
 if __name__ == "__main__":

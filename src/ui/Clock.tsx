@@ -4,6 +4,7 @@ import { t } from '../i18n'
 import { gridOf } from '../music/pattern'
 import type { Palo, Palette, Variant } from '../music/palos'
 import { css, mix, rgb, type RGB } from './color'
+import { emitPulse } from './pulses'
 import { angleOf, arc, petals, POINTS, TURN } from './shape'
 
 type Props = {
@@ -17,7 +18,9 @@ type Props = {
 
 type Scene = { palo: Palo; variant: Variant; lobes: Float32Array; colors: Record<keyof Palette, RGB> }
 
-const WHITE: RGB = [255, 255, 255]
+const BLACK: RGB = [0, 0, 0]
+/** Rayon de l'anneau, en fraction de la largeur du canvas. */
+const RING = 0.415
 
 const sceneOf = (palo: Palo, variant: Variant): Scene => {
   const { bg, petal, ink, accent } = palo.palette
@@ -65,28 +68,48 @@ export function Clock({ engine, palo, variant, playing, onToggle, onSwipe }: Pro
   )
 }
 
+/** Volants de la fleur, du bord vers le cœur. */
+const FLOUNCES = 5
+/** Fronces par volant. */
+const PLEATS = [30, 26, 22, 18, 14]
+/** Points du contour d'un volant. */
+const OUTLINE = 360
+
+/** Valeur d'un profil à un angle quelconque, interpolée entre deux points. */
+function at(profile: Float32Array, theta: number): number {
+  const place = (theta / TURN) * POINTS
+  const i = Math.floor(place)
+  const a = profile[i % POINTS]
+  return a + (profile[(i + 1) % POINTS] - a) * (place - i)
+}
+
 /** Boucle de dessin. Tout ce qui bouge glisse vers sa cible, jamais de saut. */
 function paint(canvas: HTMLCanvasElement, engine: Engine, getScene: () => Scene): () => void {
   const ctx = canvas.getContext('2d')!
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
   const lobes = Float32Array.from(getScene().lobes)
-  const energy = new Float32Array(POINTS)
-  const wave = new Float32Array(POINTS)
+  // L'énergie d'une frappe naît au cœur et gagne chaque volant avec un peu de retard.
+  const push = Array.from({ length: FLOUNCES }, () => new Float32Array(POINTS))
   const colors = { ...getScene().colors }
-  let glow: number[] = []
+  const glow: number[] = []
+  const outline = new Float32Array(OUTLINE * 2)
+  let sparks: { angle: number; age: number; force: number }[] = []
+  let ripples: { angle: number; age: number }[] = []
+  let twirl = 0
+  let twirlSpeed = 0
   let presence = 0
   let dim = 0
   let pop = 0
   let label = ''
   let strong = false
   let seen = ''
-  let ripples: { angle: number; age: number }[] = []
+  let idle = 0
   let size = 0
   let last = performance.now()
   let frame = 0
 
   const resize = new ResizeObserver(() => {
-    const dpr = Math.min(3, devicePixelRatio || 1)
+    const dpr = Math.min(2.5, devicePixelRatio || 1)
     size = canvas.clientWidth
     canvas.width = canvas.height = Math.round(size * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -94,6 +117,19 @@ function paint(canvas: HTMLCanvasElement, engine: Engine, getScene: () => Scene)
   resize.observe(canvas)
   void document.fonts?.load('italic 500 80px "Bodoni Moda Variable"')
   void document.fonts?.load('650 14px "Hanken Grotesk Variable"')
+
+  const strike = (angle: number, force: number, beats: number) => {
+    const spread = Math.min(0.42, (TURN / beats) * 0.55)
+    const core = push[FLOUNCES - 1]
+    for (let i = 0; i < POINTS; i++) core[i] += force * Math.exp(-((arc((i / POINTS) * TURN, angle) / spread) ** 2))
+  }
+  const announce = (angle: number, force: number, first: boolean) => {
+    const box = canvas.getBoundingClientRect()
+    const cx = box.left + box.width / 2
+    const cy = box.top + box.height / 2
+    const ring = box.width * RING
+    emitPulse({ x: cx + Math.sin(angle) * ring, y: cy - Math.cos(angle) * ring, cx, cy, force, first })
+  }
 
   const draw = (wall: number) => {
     frame = requestAnimationFrame(draw)
@@ -105,6 +141,7 @@ function paint(canvas: HTMLCanvasElement, engine: Engine, getScene: () => Scene)
     const grid = gridOf(palo, variant)
     const ease = 1 - Math.exp(-dt / 0.13)
     for (const key of ['bg', 'petal', 'ink', 'accent'] as const) colors[key] = mix(colors[key], goal[key], ease)
+    const still = calm.matches
 
     // Ce qu'on entend maintenant.
     const now = engine.now()
@@ -113,13 +150,21 @@ function paint(canvas: HTMLCanvasElement, engine: Engine, getScene: () => Scene)
       const id = `${palo.id}/${live.step.cycle}/${live.step.step}`
       if (id !== seen) {
         seen = id
-        const { step, weight, muted } = live.step
+        const { step, weight, muted, hits } = live.step
         const angle = angleOf(palo, step)
-        const force = muted ? 0 : Math.max(weight, ...live.step.hits.map((h) => h.velocity * 0.45), 0)
-        const spread = Math.min(0.42, (TURN / grid.beats) * 0.55)
-        for (let i = 0; i < POINTS; i++) energy[i] += force * Math.exp(-((arc((i / POINTS) * TURN, angle) / spread) ** 2))
+        const loudest = Math.max(0, ...hits.map((h) => h.velocity))
+        strike(angle, muted ? 0 : Math.max(weight, loudest * 0.5), grid.beats)
         glow[step] = 1
-        if (weight === 1 && !muted) ripples.push({ angle, age: 0 })
+        if (!muted) {
+          const contra = hits.find((h) => h.voice === 'contras')
+          if (contra) sparks.push({ angle, age: 0, force: contra.velocity })
+          if (weight > 0.6) {
+            ripples.push({ angle, age: 0 })
+            // La jupe tourne d'un côté puis de l'autre, comme sur un remate.
+            twirlSpeed += (step === 0 ? 1.7 : 0.8) * weight * (twirl > 0 ? -1 : 1)
+            announce(angle, weight, step === 0)
+          }
+        }
         const spoken = step % palo.sub === 0 ? palo.labels[step / palo.sub] : ''
         if (spoken) {
           label = spoken
@@ -129,71 +174,91 @@ function paint(canvas: HTMLCanvasElement, engine: Engine, getScene: () => Scene)
       }
     } else {
       seen = ''
+      // Au repos, l'horloge fait défiler le compás en silence, au ralenti.
+      if (!still && !now) {
+        const before = Math.floor(idle)
+        idle = (idle + dt * palo.sub * 1.7) % grid.steps
+        const step = Math.floor(idle)
+        if (step !== before && grid.weights[step]) {
+          const weight = grid.weights[step]
+          strike(angleOf(palo, step), weight * 0.62, grid.beats)
+          glow[step] = weight * 0.55
+          twirlSpeed += 0.35 * weight * (twirl > 0 ? -1 : 1)
+          announce(angleOf(palo, step), weight * 0.45, false)
+        }
+      }
     }
 
     presence += ((live ? 1 : 0) - presence) * (1 - Math.exp(-dt / 0.12))
     dim += ((live?.step.muted ? 1 : 0) - dim) * (1 - Math.exp(-dt / 0.15))
     pop *= Math.exp(-dt / 0.11)
+    twirlSpeed += (-twirl * 62 - twirlSpeed * 5.5) * dt
+    twirl += twirlSpeed * dt
+    const fall = Math.exp(-dt / 0.16)
+    const follow = 1 - Math.exp(-dt / 0.032)
     for (let i = 0; i < POINTS; i++) {
       lobes[i] += (target[i] - lobes[i]) * ease
-      energy[i] = Math.min(1.4, energy[i]) * Math.exp(-dt / 0.17)
-      wave[i] += (energy[i] - wave[i]) * (1 - Math.exp(-dt / 0.09))
+      push[FLOUNCES - 1][i] = Math.min(1.35, push[FLOUNCES - 1][i]) * fall
+      for (let k = FLOUNCES - 2; k >= 0; k--) push[k][i] += (push[k + 1][i] - push[k][i]) * follow
     }
 
     const c = size / 2
-    const ring = size * 0.415
-    const still = calm.matches
+    const ring = size * RING
     ctx.clearRect(0, 0, size, size)
+    ctx.lineJoin = 'round'
 
-    // La fleur : trois volants superposés, du plus large au plus serré.
-    const breath = still ? 0 : Math.sin(wall / 1900) * 0.012 * (1 - presence)
-    const layers: [number, RGB, Float32Array, number][] = [
-      [1, mix(colors.bg, colors.petal, 0.45), wave, 0.16],
-      [0.79, colors.petal, energy, 0.12],
-      [0.56, mix(colors.petal, WHITE, 0.09), wave, 0.08],
-    ]
-    layers.forEach(([scale, color, push, reach], depth) => {
-      ctx.beginPath()
-      for (let i = 0; i <= POINTS; i++) {
-        const k = i % POINTS
-        const theta = (k / POINTS) * TURN
-        const frill = still ? 0 : 0.008 * Math.sin(theta * 30 + wall / 1400 + depth * 2) * (0.35 + lobes[k])
-        const r =
-          ring * scale * (0.47 + 0.4 * lobes[k] + breath * (depth + 1) + frill + (still ? 0 : push[k] * reach)) * (1 - dim * 0.16)
-        const x = c + Math.sin(theta) * r
-        const y = c - Math.cos(theta) * r
-        if (i) ctx.lineTo(x, y)
-        else ctx.moveTo(x, y)
-      }
-      ctx.fillStyle = css(mix(color, colors.bg, dim * 0.55))
-      ctx.fill()
-    })
+    for (let k = 0; k < FLOUNCES; k++) drawFlounce(k, c, ring, wall, still)
 
-    // L'anneau et l'aiguille.
+    // L'anneau.
     ctx.lineWidth = Math.max(1, size * 0.003)
-    ctx.strokeStyle = css(mix(colors.bg, colors.ink, 0.28))
+    ctx.strokeStyle = css(mix(colors.bg, colors.ink, 0.34))
     ctx.beginPath()
     ctx.arc(c, c, ring, 0, TURN)
     ctx.stroke()
 
+    // Les contretemps : un éclat bref, à l'extérieur.
+    sparks = sparks.filter((s) => (s.age += dt) < 0.28)
+    ctx.lineCap = 'round'
+    for (const { angle, age, force } of sparks) {
+      const k = age / 0.28
+      ctx.strokeStyle = css(colors.accent, (1 - k) * presence)
+      ctx.lineWidth = size * 0.007 * (1 - k * 0.6)
+      ctx.beginPath()
+      for (const side of [-0.055, 0, 0.055]) {
+        const [sin, cos] = [Math.sin(angle + side), Math.cos(angle + side)]
+        const from = ring + size * (0.018 + 0.026 * k)
+        const to = from + size * (0.014 + 0.022 * force) * (side ? 0.7 : 1)
+        ctx.moveTo(c + sin * from, c - cos * from)
+        ctx.lineTo(c + sin * to, c - cos * to)
+      }
+      ctx.stroke()
+    }
+
+    // L'aiguille : une comète.
     if (live && presence > 0.02) {
       const head = angleOf(palo, live.step.step + live.progress) - Math.PI / 2
-      const tail = Math.min(1.1, (TURN / grid.beats) * 1.3)
-      ctx.lineWidth = size * 0.009
-      for (let i = 0; i < 20; i++) {
-        ctx.strokeStyle = css(colors.accent, presence * ((i + 1) / 20) ** 2 * (1 - dim * 0.5))
+      const tail = Math.min(1.5, (TURN / grid.beats) * 1.9)
+      ctx.lineCap = 'butt'
+      for (let i = 0; i < 26; i++) {
+        const k = (i + 1) / 26
+        ctx.strokeStyle = css(colors.accent, presence * k ** 2 * (1 - dim * 0.5))
+        ctx.lineWidth = size * (0.003 + 0.011 * k)
         ctx.beginPath()
-        ctx.arc(c, c, ring, head - tail * (1 - i / 20), head - tail * (1 - (i + 1) / 20) + 0.004)
+        ctx.arc(c, c, ring, head - tail * (1 - i / 26), head - tail * (1 - k) + 0.006)
         ctx.stroke()
       }
+      ctx.fillStyle = css(colors.accent, presence)
+      ctx.beginPath()
+      ctx.arc(c + Math.cos(head) * ring, c + Math.sin(head) * ring, size * 0.0125, 0, TURN)
+      ctx.fill()
     }
 
     ripples = ripples.filter((r) => (r.age += dt) < 0.55)
     if (!still) {
       for (const { angle, age } of ripples) {
         const k = age / 0.55
-        ctx.strokeStyle = css(colors.accent, 0.7 * (1 - k) ** 2)
-        ctx.lineWidth = size * 0.006 * (1 - k)
+        ctx.strokeStyle = css(colors.accent, 0.8 * (1 - k) ** 2)
+        ctx.lineWidth = size * 0.009 * (1 - k)
         ctx.beginPath()
         ctx.arc(c + Math.sin(angle) * ring, c - Math.cos(angle) * ring, size * (0.045 + 0.036 * (1 - (1 - k) ** 3)), 0, TURN)
         ctx.stroke()
@@ -230,7 +295,7 @@ function paint(canvas: HTMLCanvasElement, engine: Engine, getScene: () => Scene)
 
     // Au centre : le temps qu'on compte, ou l'invitation à jouer.
     if (presence < 0.98) {
-      const s = size * 0.062
+      const s = size * 0.056
       ctx.fillStyle = css(colors.ink, 1 - presence)
       ctx.beginPath()
       ctx.moveTo(c - s * 0.62, c - s)
@@ -241,18 +306,84 @@ function paint(canvas: HTMLCanvasElement, engine: Engine, getScene: () => Scene)
     }
     if (presence > 0.02 && label) {
       const grow = 1 + (still ? 0 : pop * 0.16)
-      ctx.fillStyle = css(mix(mix(colors.petal, colors.ink, strong ? 1 : 0.72), colors.bg, dim * 0.4), presence)
-      ctx.font = `italic 500 ${(size * 0.215 * grow).toFixed(1)}px "Bodoni Moda Variable", "Bodoni 72", Didot, serif`
+      ctx.fillStyle = css(mix(colors.bg, colors.ink, (strong ? 1 : 0.8) * (1 - dim * 0.4)), presence)
+      ctx.font = `italic 500 ${(size * 0.185 * grow).toFixed(1)}px "Bodoni Moda Variable", "Bodoni 72", Didot, serif`
       ctx.textBaseline = 'alphabetic'
       const m = ctx.measureText(label)
       const lift = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2
       ctx.fillText(label, c + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, c + lift)
     }
   }
+
+  /** Un volant : l'ombre dessous, le tissu froncé, son galon et ses plis. */
+  function drawFlounce(k: number, c: number, ring: number, wall: number, still: boolean) {
+    const heart = k === FLOUNCES - 1
+    const pleats = PLEATS[k]
+    const energy = push[k]
+    const depth = k / (FLOUNCES - 1)
+    // Les volants du bord tournent plus et plus tard : le tissu a du poids.
+    const turn = still ? 0 : twirl * (1 - depth * 0.8) + 0.05 * Math.sin(wall / 1700 - k * 0.7)
+    const slide = still ? k : wall / 5200 + k * 1.3
+
+    const edge = (theta: number) => {
+      const petal = at(lobes, theta)
+      const push = still ? 0 : at(energy, theta)
+      const lobe = petal * (1 - depth * 0.72)
+      const swell = push * (0.19 - depth * 0.09)
+      // Fronces : bord rond, creux pincés.
+      const scallop = Math.abs(Math.sin((theta * pleats) / 2 + slide)) ** 0.7 - 0.6
+      const full = 0.05 + 0.02 * petal + push * 0.03
+      return ring * (0.545 - depth * 0.27 + 0.3 * lobe + swell) * (1 - dim * 0.16) * (1 + full * scallop)
+    }
+
+    // Le même contour sert à l'ombre, au galon et au tissu : on ne le calcule qu'une fois.
+    for (let j = 0; j < OUTLINE; j++) {
+      const theta = (j / OUTLINE) * TURN
+      const r = edge(theta)
+      outline[j * 2] = Math.sin(theta + turn) * r
+      outline[j * 2 + 1] = -Math.cos(theta + turn) * r
+    }
+    const contour = (scale: number, shift: number) => {
+      ctx.beginPath()
+      for (let j = 0; j < OUTLINE; j++) ctx.lineTo(c + outline[j * 2] * scale, c + outline[j * 2 + 1] * scale + shift)
+      ctx.closePath()
+      ctx.fill()
+    }
+
+    const cloth = mix(mix(colors.petal, colors.bg, depth * 0.62), colors.bg, dim * 0.5)
+    const trim = mix(cloth, mix(colors.accent, colors.ink, 0.35), 0.72 - depth * 0.25)
+    const shade = mix(colors.bg, BLACK, 0.24)
+
+    ctx.fillStyle = css(shade, 0.55)
+    contour(1.015, size * 0.012)
+    if (heart) {
+      ctx.fillStyle = css(mix(colors.bg, BLACK, 0.1))
+      contour(1, 0)
+      return
+    }
+    ctx.fillStyle = css(trim)
+    contour(1, 0)
+    ctx.fillStyle = css(cloth)
+    contour(0.968, 0)
+
+    // Un pli en pointe au creux de chaque fronce.
+    ctx.beginPath()
+    for (let p = 0; p < pleats; p++) {
+      const theta = ((((p * Math.PI - slide) * 2) / pleats) % TURN + TURN) % TURN
+      const r = edge(theta) * 0.968
+      const inner = r - ring * (0.12 + 0.13 * at(lobes, theta) * (1 - depth) + 0.06 * at(energy, theta))
+      const half = (TURN / pleats) * 0.15
+      ctx.moveTo(c + Math.sin(theta + turn - half) * r, c - Math.cos(theta + turn - half) * r)
+      ctx.lineTo(c + Math.sin(theta + turn * 0.9) * inner, c - Math.cos(theta + turn * 0.9) * inner)
+      ctx.lineTo(c + Math.sin(theta + turn + half) * r, c - Math.cos(theta + turn + half) * r)
+    }
+    ctx.fillStyle = css(mix(cloth, shade, 0.42))
+    ctx.fill()
+  }
+
   frame = requestAnimationFrame(draw)
   return () => {
     cancelAnimationFrame(frame)
     resize.disconnect()
-    glow = []
   }
 }

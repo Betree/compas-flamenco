@@ -3,6 +3,7 @@ import { Engine, type EngineState } from './audio/engine'
 import { lang, t } from './i18n'
 import { getPalo, getVariant, PALOS } from './music/palos'
 import { bpmOf, clampBpm, toMix, toParams, useSettings, type Settings } from './state/settings'
+import { Backdrop } from './ui/Backdrop'
 import { Clock } from './ui/Clock'
 import { Controls, Segments } from './ui/Controls'
 import { useMedia, useTap, useWakeLock } from './ui/hooks'
@@ -98,6 +99,7 @@ export function App() {
 
   return (
     <div className="app">
+      <Backdrop palette={palo.palette} />
       {wide && <aside className="left">{palos}</aside>}
       <main>
         <header className="title">

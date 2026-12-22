@@ -2,7 +2,7 @@ import { cells, gridOf, type Grid } from '../music/pattern'
 import type { Palo, Variant } from '../music/palos'
 import type sprite from './sprite.json'
 
-export type SoundName = keyof typeof sprite
+export type SoundName = keyof typeof sprite.palmas | keyof typeof sprite.percu
 export type Voice = 'palmas' | 'contras' | 'cajon' | 'nudillos'
 export const VOICES: Voice[] = ['palmas', 'contras', 'cajon', 'nudillos']
 
@@ -47,8 +47,10 @@ type Player = {
   pan: number
   /** Placement habituel par rapport au temps, en secondes. */
   lean: number
-  /** Les mains d'une même personne sonnent toujours un peu pareil. */
+  /** Taille des mains, donc hauteur du son. */
   size: number
+  /** Jeu de prises : chaque palmero a les siennes. */
+  hands: 'a' | 'b'
   drift: number
 }
 
@@ -78,11 +80,11 @@ export class Sequencer {
   private cycle = 0
   private phraseHasFill = false
   private players: Record<'lead' | 'second' | 'contra' | 'cajon' | 'nudillos', Player> = {
-    lead: { pan: -0.3, lean: 0, size: 1, drift: 0 },
-    second: { pan: 0.38, lean: 0.009, size: 0.93, drift: 0 },
-    contra: { pan: 0.2, lean: -0.002, size: 1.07, drift: 0 },
-    cajon: { pan: -0.05, lean: 0.002, size: 1, drift: 0 },
-    nudillos: { pan: 0.08, lean: 0.001, size: 1, drift: 0 },
+    lead: { pan: -0.35, lean: 0, size: 1, hands: 'a', drift: 0 },
+    second: { pan: 0.4, lean: 0.006, size: 0.95, hands: 'b', drift: 0 },
+    contra: { pan: 0.3, lean: -0.002, size: 1.05, hands: 'b', drift: 0 },
+    cajon: { pan: -0.05, lean: 0.002, size: 1, hands: 'a', drift: 0 },
+    nudillos: { pan: 0.08, lean: 0.001, size: 1, hands: 'a', drift: 0 },
   }
 
   constructor(
@@ -170,16 +172,17 @@ export class Sequencer {
     if (char === 'o' && this.random() < improv * 0.12) return
 
     const strength = VELOCITY[char]
-    const sound: SoundName = hands === 'sorda' ? 'sorda' : strength > 0.6 ? 'clara' : 'clara_soft'
+    const strike = (player: Player, at: number, force: number) =>
+      hits.push(this.hit(player, voice, `${hands}_${player.hands}`, at, force))
     const player = voice === 'palmas' ? this.players.lead : this.players.contra
-    hits.push(this.hit(player, voice, sound, time, strength))
+    strike(player, time, strength)
 
-    // Un second palmero renforce les accents, jamais tout à fait ensemble.
-    if (voice === 'palmas' && strength === 1) {
-      hits.push(this.hit(this.players.second, voice, sound, time, 0.62))
+    // Un second palmero marque les accents et suit le reste quand il en a envie.
+    if (voice === 'palmas' && (strength === 1 || (char === 'x' && this.random() < improv))) {
+      strike(this.players.second, time, strength * 0.7)
     }
     if (char === 'D' && duration / 2 >= 0.058) {
-      hits.push(this.hit(player, voice, sound, time + duration / 2, strength * 0.72))
+      strike(player, time + duration / 2, strength * 0.72)
     }
   }
 

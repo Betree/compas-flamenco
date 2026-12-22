@@ -29,7 +29,7 @@ const DEFAULTS: Settings = {
   silenced: {},
   human: 0.5,
   improv: 0.35,
-  room: 0.35,
+  room: 0.12,
   mute: 0,
   speedUp: 0,
 }

@@ -18,8 +18,9 @@ npm run build    # site statique dans dist/, chemins relatifs
 | `src/audio/sequencer.ts` | Décide qui frappe, quand et avec quelle force. Pur, testé sans navigateur. |
 | `src/audio/instrument.ts` | Transforme une frappe en son (prises, timbre, salle, limiteur). |
 | `src/audio/engine.ts` | Programme le son en avance et donne à l'image l'instant entendu. |
-| `src/ui/Clock.tsx` | L'horloge du compás, dessinée sur un canvas. |
-| `tools/build_samples.py` | Fabrique `public/audio/samples.wav`. |
+| `src/ui/Clock.tsx` | L'horloge du compás et sa jupe à volants, dessinées sur un canvas. |
+| `src/ui/Backdrop.tsx` | Le décor : tissu à lunares et pétales, qui réagissent aux accents. |
+| `tools/build_samples.py` | Fabrique les sons de `public/audio/`. |
 
 ## Notation des motifs
 
@@ -37,13 +38,18 @@ Les tests vérifient que chaque motif tombe juste et que les accents de référe
 
 Chaque musicien a son placement habituel et flotte lentement autour. L'écart se calcule
 toujours depuis la grille, donc le tempo ne dérive pas. Une frappe douce est plus sombre,
-deux frappes de suite n'utilisent jamais la même prise, et un second palmero double les accents.
+deux frappes de suite n'utilisent jamais la même prise. Un second palmero, avec ses propres
+mains, double les accents et suit le reste selon le réglage « Improvisation ».
 
 ## Sons
 
-Enregistrements de la [Versilian Community Sample Library](https://github.com/sgossner/VCSL),
-domaine public (CC0). Les palmas sordas et les nudillos en sont dérivés par traitement.
-Des palmas enregistrées par de vrais palmeros seraient la meilleure amélioration possible.
+Deux banques d'enregistrements réels, dans le domaine public (CC0) :
+
+- palmas : [Body Percussion](https://github.com/sfzinstruments/body_percussion), 16 prises en stéréo.
+  Claras = mains pleines et doigts sur la paume, sordas = mains creuses.
+- cajón et nudillos : [Versilian Community Sample Library](https://github.com/sgossner/VCSL).
+
+Le timbre des palmas a été calé sur de vraies palmas flamencas (répartition des fréquences).
 
 ## Passage au mobile
 

@@ -1,4 +1,10 @@
+import { KeepAwake } from '@capacitor-community/keep-awake'
+import { App as NativeApp } from '@capacitor/app'
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isLight } from './color'
+
+const native = Capacitor.isNativePlatform()
 
 export function useMedia(query: string): boolean {
   const [matches, setMatches] = useState(() => matchMedia(query).matches)
@@ -15,7 +21,13 @@ export function useMedia(query: string): boolean {
 /** Garde l'écran allumé pendant qu'on joue. */
 export function useWakeLock(active: boolean) {
   useEffect(() => {
-    if (!active || !('wakeLock' in navigator)) return
+    if (!active) return
+    if (native) {
+      // La WebView d'Android ne connaît pas wakeLock.
+      void KeepAwake.keepAwake()
+      return () => void KeepAwake.allowSleep()
+    }
+    if (!('wakeLock' in navigator)) return
     let lock: WakeLockSentinel | undefined
     let done = false
     const request = async () => {
@@ -36,6 +48,26 @@ export function useWakeLock(active: boolean) {
       void lock?.release()
     }
   }, [active])
+}
+
+/** Bouton ou geste retour d'Android : ferme la feuille ouverte, sinon range l'app. */
+export function useBackButton(onBack: () => boolean) {
+  const handler = useRef(onBack)
+  handler.current = onBack
+  useEffect(() => {
+    if (!native) return
+    const listener = NativeApp.addListener('backButton', () => {
+      if (!handler.current()) void NativeApp.minimizeApp()
+    })
+    return () => void listener.then((l) => l.remove())
+  }, [])
+}
+
+/** Heure et icônes du système lisibles sur la couleur du palo. */
+export function useSystemBars(background: string) {
+  useEffect(() => {
+    if (native) void SystemBars.setStyle({ style: isLight(background) ? SystemBarsStyle.Light : SystemBarsStyle.Dark })
+  }, [background])
 }
 
 /** Tempo tapé : moyenne des derniers intervalles, remise à zéro après une pause. */

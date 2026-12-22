@@ -1,0 +1,72 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', wrangler.jsonc, public/_headers]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+
+      - name: Compiler l'APK
+        id: build
+        run: |
+          version="$(node -p "require('./package.json').version.replace(/\.\d+$/, '')").${{ github.run_number }}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          cd android
+          ./gradlew assembleApercu -PversionCode=${{ github.run_number }} -PversionName="$version"
+          mv app/build/outputs/apk/apercu/app-apercu.apk ../compas-flamenco.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: compas-flamenco-apk
+          path: compas-flamenco.apk
+          retention-days: 7
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: compas-flamenco-apk
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.apk.outputs.version }}
+        run: |
+          gh release create "$TAG" compas-flamenco.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Compás flamenco $TAG" --generate-notes

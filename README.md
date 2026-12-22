@@ -1,7 +1,7 @@
 # Compás flamenco
 
 Métronome flamenco pour le web, Android et iOS. Une seule base de code : React et
-Web Audio, sans serveur. Pas encore d'emballage mobile.
+Web Audio, sans serveur. Capacitor l'emballe pour Android.
 
 ```sh
 npm install
@@ -61,7 +61,22 @@ chaque push sur `main` met le site à jour et chaque branche reçoit une adresse
 npm run build && npx wrangler dev   # le site tel que Cloudflare le servira
 ```
 
-## Passage au mobile
+## Android
 
-Le build est prévu pour Capacitor (`base: './'`, zones sûres, écran maintenu allumé).
-À traiter à ce moment-là : lecture écran verrouillé et interruptions audio.
+`android/` est un projet Capacitor. Chaque ajout sur `main` compile un APK d'essai et le publie
+dans les [releases](https://github.com/betree/compas-flamenco/releases) (`.github/workflows/android.yml`).
+Sur une pull request, l'APK est seulement joint à l'exécution.
+
+Pour compiler chez soi, avec Node 24, Java 21 et le SDK Android :
+
+```sh
+npm run android                                  # site compilé puis copié dans android/
+cd android && ./gradlew assembleApercu           # app/build/outputs/apk/apercu/
+```
+
+La variante `apercu` s'appelle « Compás (essai) » et s'installe à côté de la future version du
+Play Store. Elle est signée par une clé d'essai versionnée, sans valeur. La clé du Play Store
+ne doit jamais entrer dans le dépôt.
+
+L'écran reste allumé pendant qu'on joue. À traiter plus tard : lecture écran verrouillé et
+interruptions audio.

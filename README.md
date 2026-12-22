@@ -77,7 +77,7 @@ npm run android                                  # site compilé puis copié dan
 cd android && ./gradlew assembleApercu           # app/build/outputs/apk/apercu/
 ```
 
-La variante `apercu` s'appelle « Compás (essai) » et s'installe à côté de la future version du
+La variante `apercu` a son propre identifiant et s'installe à côté de la future version du
 Play Store. Elle est signée par une clé d'essai versionnée, sans valeur. La clé du Play Store
 ne doit jamais entrer dans le dépôt.
 

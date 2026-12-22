@@ -1,0 +1,9 @@
+{
+  "appId": "com.piouffle.flamenco",
+  "appName": "Compás flamenco",
+  "webDir": "dist",
+  "backgroundColor": "#bd0f2c",
+  "plugins": {
+    "SystemBars": { "initialViewportFitValueHint": "cover" }
+  }
+}

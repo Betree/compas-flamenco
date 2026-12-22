@@ -6,7 +6,7 @@ import { bpmOf, clampBpm, toMix, toParams, useSettings, type Settings } from './
 import { Backdrop } from './ui/Backdrop'
 import { Clock } from './ui/Clock'
 import { Controls, Segments } from './ui/Controls'
-import { useMedia, useTap, useWakeLock } from './ui/hooks'
+import { useBackButton, useMedia, useSystemBars, useTap, useWakeLock } from './ui/hooks'
 import { Chevron, PlayStop, Sliders } from './ui/icons'
 import { Palos } from './ui/Palos'
 import { Sheet } from './ui/Sheet'
@@ -49,6 +49,11 @@ export function App() {
   useEffect(() => engine.setParams(toParams(settings)), [engine, settings])
   useEffect(() => engine.setMix(toMix(settings), settings.room), [engine, settings])
   useWakeLock(playing)
+  useSystemBars(palo.palette.bg)
+  useBackButton(() => {
+    if (sheet) setSheet(null)
+    return sheet !== null
+  })
 
   useEffect(() => {
     const root = document.documentElement

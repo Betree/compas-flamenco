@@ -51,6 +51,16 @@ Deux banques d'enregistrements réels, dans le domaine public (CC0) :
 
 Le timbre des palmas a été calé sur de vraies palmas flamencas (répartition des fréquences).
 
+## Mise en ligne
+
+Le site est servi par Cloudflare Workers, en fichiers statiques seulement (`wrangler.jsonc`).
+Une fois le dépôt relié dans Cloudflare (build `npm run build`, déploiement `npx wrangler deploy`),
+chaque push sur `main` met le site à jour et chaque branche reçoit une adresse d'essai.
+
+```sh
+npm run build && npx wrangler dev   # le site tel que Cloudflare le servira
+```
+
 ## Passage au mobile
 
 Le build est prévu pour Capacitor (`base: './'`, zones sûres, écran maintenu allumé).

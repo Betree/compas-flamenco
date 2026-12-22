@@ -240,6 +240,22 @@ main {
   .right .segments span { padding-inline: 9px; }
 }
 
+/* Portable : la hauteur manque, elle va d'abord à l'horloge. */
+@media (min-width: 1080px) and (min-height: 600px) and (max-height: 820px) {
+  main { gap: 6px; padding-block: 14px; }
+  .title { gap: 5px; }
+  .title h1, .title h1.long { font-size: 40px; }
+  .title p { max-width: none; font-size: 15px; }
+  .segments span { min-height: 34px; }
+  .dock { gap: 2px; }
+  .tempo { gap: 0; }
+  .tempo-row { justify-content: center; gap: 36px; }
+  .tempo-row .round { width: 44px; height: 44px; }
+  .tempo-value input { font-size: 38px; }
+  .range.usual { height: 36px; }
+  .play { width: 60px; height: 60px; }
+}
+
 /* Petits téléphones */
 @media (max-height: 700px) and (orientation: portrait) {
   main { gap: 6px; padding-block: 12px; }

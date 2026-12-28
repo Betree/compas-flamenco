@@ -1,4 +1,4 @@
-# Compás flamenco
+# Palmero
 
 Métronome flamenco pour le web, Android et iOS. Une seule base de code : React et
 Web Audio, sans serveur. Capacitor l'emballe pour Android.
@@ -64,8 +64,9 @@ npm run build && npx wrangler dev   # le site tel que Cloudflare le servira
 ## Android
 
 `android/` est un projet Capacitor. Chaque ajout sur `main` compile un APK d'essai et le publie
-dans les [releases](https://github.com/betree/compas-flamenco/releases) (`.github/workflows/android.yml`).
-Sur une pull request, l'APK est seulement joint à l'exécution.
+en préversion dans les [releases](https://github.com/betree/compas-flamenco/releases) (`.github/workflows/android.yml`).
+Sur une pull request, l'APK est seulement joint à l'exécution. Un tag `vX.Y.Z` publie la vraie version,
+signée : la marche à suivre et la recette F-Droid sont dans [`fdroid/`](fdroid/README.md).
 
 La variable de dépôt `GH_RUNNER` choisit la machine : `ubicloud-standard-2` pour passer sur
 Ubicloud, absente pour les runners de GitHub.
@@ -83,3 +84,8 @@ ne doit jamais entrer dans le dépôt.
 
 L'écran reste allumé pendant qu'on joue. À traiter plus tard : lecture écran verrouillé et
 interruptions audio.
+
+## Licence
+
+Code sous [GPL-3.0 ou ultérieure](LICENSE), © Benjamin Piouffle. Les sons sont dans le domaine public (CC0),
+les polices Bodoni Moda et Hanken Grotesk sous licence OFL.

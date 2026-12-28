@@ -1,0 +1,41 @@
+Categories:
+  - Music Practice Tool
+License: GPL-3.0-or-later
+AuthorName: Benjamin Piouffle
+WebSite: https://flamenco.piouffle.com
+SourceCode: https://github.com/Betree/compas-flamenco
+IssueTracker: https://github.com/Betree/compas-flamenco/issues
+Changelog: https://github.com/Betree/compas-flamenco/releases
+
+AutoName: Palmero
+
+RepoType: git
+Repo: https://github.com/Betree/compas-flamenco.git
+Binaries: https://github.com/Betree/compas-flamenco/releases/download/v%v/palmero-%v.apk
+
+Builds:
+  - versionName: 0.2.0
+    versionCode: 200
+    commit: COMMIT
+    subdir: android/app
+    sudo:
+      - curl -Lo node.tar.xz https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz
+      - echo "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17 node.tar.xz"
+        | sha256sum -c -
+      - tar xJf node.tar.xz --strip-components=1 -C /usr/local/
+    gradle:
+      - yes
+    prebuild:
+      - cd ../..
+      - npm ci
+      - npx vite build
+      - npx cap sync android
+    scandelete:
+      - node_modules
+
+AllowedAPKSigningKeys: EMPREINTE
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: 0.2.0
+CurrentVersionCode: 200

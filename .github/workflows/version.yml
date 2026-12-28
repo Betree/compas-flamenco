@@ -1,0 +1,49 @@
+name: Version
+
+# Un tag vX.Y.Z publie l'APK signé que F-Droid compare à sa propre compilation.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ${{ vars.GH_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.24.0 # la même que dans fdroid/com.piouffle.flamenco.yml
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Vérifier le numéro de version
+        run: grep -qF "versionName \"${GITHUB_REF_NAME#v}\"" android/app/build.gradle
+
+      - run: npm ci
+      - run: npm test
+      - run: npx tsc --noEmit
+      - run: npx vite build
+      - run: npx cap sync android
+
+      - name: Compiler et signer
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: palmero
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Secret KEYSTORE_BASE64 absent"; exit 1; }
+          export KEYSTORE_FILE="$RUNNER_TEMP/version.keystore"
+          base64 -d <<< "$KEYSTORE_BASE64" > "$KEYSTORE_FILE"
+          (cd android && ./gradlew assembleRelease)
+          mv android/app/build/outputs/apk/release/app-release.apk "palmero-${GITHUB_REF_NAME#v}.apk"
+
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "palmero-${GITHUB_REF_NAME#v}.apk" --verify-tag --generate-notes

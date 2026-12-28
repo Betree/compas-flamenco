@@ -1,0 +1,11 @@
+Practica flamenco con un compás que se oye y se ve. Grabaciones reales de palmas, cajón y nudillos marcan el tiempo, y un reloj muestra los tiempos y los acentos de cada palo.
+
+16 palos: soleá, soleá por bulería, bulerías, alegrías, seguiriya, guajira, petenera, fandangos de Huelva, sevillanas, verdiales, tangos, tientos, tanguillos, rumba, garrotín y farruca.
+
+* Ajusta el tempo a mano, marcándolo o dentro de la zona habitual del palo
+* Equilibra palmas, contratiempos, cajón y nudillos, o silencia los que quieras
+* Elige un toque estricto o humano, de máquina a muy libre
+* Ponte a prueba con compases mudos: 1 o 2 de cada 4
+* Acelera un poco cada 4 compases
+
+La app funciona sin conexión. No tiene publicidad, ni cuentas, ni rastreo. Está en español, francés e inglés.

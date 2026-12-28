@@ -1,4 +1,4 @@
-# Compás flamenco
+# Palmero
 
 Métronome flamenco pour le web, Android et iOS. Une seule base de code : React et
 Web Audio, sans serveur. Capacitor l'emballe pour Android.

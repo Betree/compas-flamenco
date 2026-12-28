@@ -39,12 +39,12 @@ jobs:
         run: |
           cd android
           ./gradlew assembleApercu -Papercu=${{ github.run_number }}
-          mv app/build/outputs/apk/apercu/app-apercu.apk ../compas-flamenco.apk
+          mv app/build/outputs/apk/apercu/app-apercu.apk ../palmero.apk
 
       - uses: actions/upload-artifact@v7
         with:
-          name: compas-flamenco-apk
-          path: compas-flamenco.apk
+          name: palmero-apk
+          path: palmero.apk
           retention-days: 7
 
   release:
@@ -56,12 +56,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: compas-flamenco-apk
+          name: palmero-apk
       - name: Publier l'essai
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: apercu-${{ github.run_number }}
         run: |
-          gh release create "$TAG" compas-flamenco.apk \
+          gh release create "$TAG" palmero.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Essai ${{ github.run_number }}" --prerelease --generate-notes

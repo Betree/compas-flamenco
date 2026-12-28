@@ -7,11 +7,11 @@ SourceCode: https://github.com/Betree/compas-flamenco
 IssueTracker: https://github.com/Betree/compas-flamenco/issues
 Changelog: https://github.com/Betree/compas-flamenco/releases
 
-AutoName: Compás flamenco
+AutoName: Palmero
 
 RepoType: git
 Repo: https://github.com/Betree/compas-flamenco.git
-Binaries: https://github.com/Betree/compas-flamenco/releases/download/v%v/compas-flamenco-%v.apk
+Binaries: https://github.com/Betree/compas-flamenco/releases/download/v%v/palmero-%v.apk
 
 Builds:
   - versionName: 0.2.0

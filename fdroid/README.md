@@ -17,21 +17,21 @@ Le délai part du jour où le dépôt devient public.
    Perdue, elle ne se remplace pas : plus aucune mise à jour ne s'installerait.
 
    ```sh
-   keytool -genkeypair -keystore compas.keystore -alias compas \
-     -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Compas"
+   keytool -genkeypair -keystore palmero.keystore -alias palmero \
+     -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Palmero"
    ```
 
 3. Ajouter deux secrets dans les réglages Actions du dépôt :
-   `KEYSTORE_BASE64` (sortie de `base64 -w0 compas.keystore`, ou `base64 -i compas.keystore` sur Mac)
+   `KEYSTORE_BASE64` (sortie de `base64 -w0 palmero.keystore`, ou `base64 -i palmero.keystore` sur Mac)
    et `KEYSTORE_PASSWORD`.
 4. Publier la première version (section suivante).
 5. Compléter la recette :
    - `COMMIT` : le hash complet du tag, `git rev-parse v0.2.0^{commit}` ;
    - `EMPREINTE` : le SHA-256 du certificat, en minuscules et sans deux-points,
-     `apksigner verify --print-certs compas-flamenco-0.2.0.apk`.
+     `apksigner verify --print-certs palmero-0.2.0.apk`.
 6. Avec un compte GitLab, copier fdroiddata dans un fork public, y ajouter la recette sous
    `metadata/com.piouffle.flamenco.yml` dans une branche `com.piouffle.flamenco`, puis ouvrir
-   une merge request « New app: … » et remplir son modèle.
+   une merge request « New app: Palmero » et remplir son modèle.
 
 ## À chaque version
 
